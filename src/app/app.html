@@ -1,0 +1,14 @@
+<header class="topbar">
+  <span class="brand"><img class="brand-mark" src="logo.svg" alt="" width="28" height="28" />Bloom <strong>Transaction Monitor</strong></span>
+  @if (usingSampleData) {
+    <span class="tag tag-warn" title="Run with npm run start:api to use admin-service">Sample data</span>
+  }
+  <span class="spacer"></span>
+  @if (auth.user(); as user) {
+    <span class="who">{{ user.fullName }} <span class="muted">· {{ user.roleName }}</span></span>
+    <button type="button" class="btn btn-ghost" (click)="auth.logout()">Sign out</button>
+  }
+</header>
+<main class="page">
+  <router-outlet />
+</main>

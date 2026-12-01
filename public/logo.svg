@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Bloom Transaction Monitor">
+  <rect width="64" height="64" rx="14" fill="#0B6B75"/>
+  <!-- the bloom: four petals around the latest reading -->
+  <g fill="#7FD3DA">
+    <ellipse cx="45" cy="12.5" rx="4.6" ry="6.6"/>
+    <ellipse cx="54.5" cy="22" rx="6.6" ry="4.6"/>
+    <ellipse cx="45" cy="31.5" rx="4.6" ry="6.6"/>
+    <ellipse cx="35.5" cy="22" rx="6.6" ry="4.6"/>
+  </g>
+  <!-- the transaction line rising into it -->
+  <polyline points="9,47 18,47 24,37 31,51 41,26" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="45" cy="22" r="5.5" fill="#FFFFFF"/>
+</svg>

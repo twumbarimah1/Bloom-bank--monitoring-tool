@@ -1,0 +1,25 @@
+<form class="login card" (submit)="submit($event)" novalidate>
+  <img class="login-mark" src="logo.svg" alt="Bloom Transaction Monitor" width="48" height="48" />
+  <h1>Sign in</h1>
+  <p class="muted">Use your admin portal username and password.</p>
+
+  <label class="field">
+    <span>Username</span>
+    <input id="username" name="username" autocomplete="username" [value]="username()"
+           (input)="username.set($any($event.target).value)" />
+  </label>
+  <label class="field">
+    <span>Password</span>
+    <input id="password" name="password" type="password" autocomplete="current-password" [value]="password()"
+           (input)="password.set($any($event.target).value)" />
+  </label>
+
+  @if (error(); as message) {
+    <p class="form-error" role="alert">{{ message }}</p>
+  }
+  <button type="submit" class="btn btn-primary" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
+
+  @if (usingSampleData) {
+    <p class="muted small">Sample data mode: any username and password will work.</p>
+  }
+</form>

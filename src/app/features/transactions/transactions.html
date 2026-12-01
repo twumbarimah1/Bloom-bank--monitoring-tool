@@ -1,0 +1,285 @@
+<div class="statusbar" role="status">
+  <span class="refresh" [class.refresh-stale]="refreshFailed()">
+    <span [class]="'live ' + (pausedAt() !== null ? 'live-paused' : refreshFailed() ? 'live-stale' : '')"></span>
+    @if (lastUpdated()) { Updated {{ lastUpdated() | date: 'HH:mm:ss' }} } @else { Loading… }
+    @if (refreshFailed()) { · last refresh failed, numbers may be out of date }
+    @if (pausedAt() !== null) { · paused, resumes in {{ pauseMinutesLeft() }} min } @else { · every {{ refreshSeconds }} s }
+  </span>
+  @if (pausedAt() === null) {
+    <button type="button" class="btn btn-small" (click)="pause()">Pause</button>
+  } @else {
+    <button type="button" class="btn btn-small" (click)="resume()">Resume</button>
+  }
+</div>
+
+@if (openAlerts().length) {
+  <section class="alert-banners" aria-label="Partner alerts">
+    @for (a of openAlerts(); track a.id) {
+      <div class="alert-banner" [class.alert-team]="a.audience === 'TEAM'" role="alert">
+        <b>{{ alertLabels[a.rule] || a.rule }} · {{ a.provider }}</b>
+        <span>{{ a.message }}</span>
+        <span class="alert-meta">
+          since {{ a.openedAt | date: 'HH:mm' }}
+          @if (a.ackBy) {
+            · {{ a.ackBy }} is on it ({{ a.ackAt | date: 'HH:mm' }})
+          } @else {
+            · <button type="button" class="btn btn-small" (click)="acknowledge(a)">I'm on it</button>
+          }
+        </span>
+      </div>
+    }
+    @if (!alerts()?.send) {
+      <p class="muted small">Silent mode: alerts are shown here but not emailed yet.</p>
+    }
+    @if (ackError()) { <p class="form-error small">{{ ackError() }}</p> }
+  </section>
+}
+
+<section class="kpis" aria-label="Totals for the selected dates">
+  @if (summary(); as s) {
+    <div class="kpi card">
+      <span class="kpi-label">Transactions</span>
+      <span class="kpi-value">{{ s.total | number }}</span>
+      @if (comparison(); as c) {
+        @if (c.volumePct !== null) {
+          <span class="kpi-note" [class.tone-ok]="c.volumePct >= 0" [class.tone-bad]="c.volumePct < 0">
+            {{ c.volumePct >= 0 ? '▲' : '▼' }} {{ (c.volumePct < 0 ? -c.volumePct : c.volumePct) | number: '1.0-0' }}% {{ c.label }}
+          </span>
+        }
+      } @else {
+        <span class="kpi-note muted">{{ singleDay() ? (filters().from === today ? 'today' : (filters().from | date: 'EEE dd MMM')) : (filters().from | date: 'dd MMM') + ' – ' + (filters().to | date: 'dd MMM') }}</span>
+      }
+    </div>
+    <div class="kpi card">
+      <span class="kpi-label">Success rate</span>
+      <span class="kpi-value" [class]="'kpi-value tone-' + health(successRate())">{{ successRate() === null ? '—' : (successRate()! | number: '1.1-1') + '%' }}</span>
+      @if (comparison()?.ratePts !== null && comparison()?.ratePts !== undefined) {
+        @let pts = comparison()!.ratePts!;
+        <span class="kpi-note" [class.tone-ok]="pts >= 0" [class.tone-bad]="pts < -0.05">
+          {{ pts >= 0 ? '▲' : '▼' }} {{ (pts < 0 ? -pts : pts) | number: '1.1-1' }} pts {{ comparison()!.label }}
+        </span>
+      } @else {
+        <span class="kpi-note muted">technical, of finished transactions</span>
+      }
+    </div>
+    <button type="button" class="kpi card kpi-action" (click)="showOverdue()" [disabled]="s.pendingOverdue === 0">
+      <span class="kpi-label">Pending over {{ overdueMinutes }} min</span>
+      <span class="kpi-value" [class.tone-warn]="s.pendingOverdue > 0">{{ s.pendingOverdue | number }}</span>
+      <span class="kpi-note muted">{{ s.pending | number }} pending in total{{ s.pendingOverdue > 0 ? ' · show' : '' }}</span>
+    </button>
+    <button type="button" class="kpi card kpi-action" (click)="setFilter({ status: 'FAILED', overdue: false })">
+      <span class="kpi-label">Failed</span>
+      <span class="kpi-value">{{ s.failed | number }}</span>
+      <span class="kpi-note muted">{{ s.customerFailed | number }} by the customer · {{ s.reversed | number }} reversed</span>
+    </button>
+    <div class="kpi card">
+      <span class="kpi-label">Value processed</span>
+      <!-- one line per currency, never added together or converted -->
+      @for (c of currencyTotals(); track c.ccy) {
+        <span class="kpi-value" [class.kpi-value-ccy]="currencyTotals().length > 1">{{ c.ccy }} {{ c.amount | number: '1.0-0' }}</span>
+      } @empty {
+        <span class="kpi-value">—</span>
+      }
+      <span class="kpi-note muted">
+        successful only
+        @if (noCurrencyTotal(); as n) { · {{ n.amount | number: '1.0-0' }} with no currency recorded }
+      </span>
+    </div>
+  } @else if (summaryError()) {
+    <p class="form-error">Totals couldn't be loaded: {{ summaryError() }}</p>
+  } @else {
+    @for (i of [1, 2, 3, 4, 5]; track i) {
+      <div class="kpi card skeleton"></div>
+    }
+  }
+</section>
+
+@if (summary()?.byProvider?.length) {
+  <section class="providers" aria-label="Success rate by partner">
+    @for (p of summary()!.byProvider; track p.provider) {
+      @let rate = providerRate(p);
+      <button type="button" class="chip" [class.chip-active]="filters().provider === p.provider" [title]="providerTitle(p)"
+              (click)="toggleProvider(p.provider)" [attr.aria-pressed]="filters().provider === p.provider">
+        <span [class]="'dot dot-' + health(rate)"></span>
+        {{ p.provider }}
+        <span class="muted">{{ rate === null ? '—' : (rate | number: '1.1-1') + '%' }}</span>
+        @if (p.pending) {
+          <span class="tone-warn">· {{ p.pending }} pending</span>
+        }
+      </button>
+    }
+  </section>
+}
+
+<section class="insights" aria-label="Trend and partner response times">
+  @if (singleDay()) {
+    <div class="card panel">
+      @if (trend(); as t) {
+        <app-trend-chart [trend]="t" [selectedHour]="filters().hour" (hourPicked)="pickHour($event)" />
+      } @else if (trendError()) {
+        <p class="form-error">The hourly trend couldn't be loaded: {{ trendError() }}</p>
+      } @else {
+        <p class="muted small">Loading the hourly trend…</p>
+      }
+    </div>
+  } @else {
+    <div class="card panel">
+      <h2 class="panel-title">Hourly trend</h2>
+      <p class="muted small">Pick a single day to see the hourly trend.</p>
+    </div>
+  }
+  <div class="card panel">
+    @if (responseTimes(); as rt) {
+      <app-response-times [times]="rt" (picked)="pickProvider($event)" />
+    } @else if (responseError()) {
+      <p class="form-error">Response times couldn't be loaded: {{ responseError() }}</p>
+    } @else {
+      <p class="muted small">Loading response times…</p>
+    }
+  </div>
+</section>
+
+@if (attention(); as a) {
+  <section class="card panel attention" aria-label="Payments that need attention">
+    <app-attention [attention]="a" (picked)="select($event)" />
+  </section>
+} @else if (attentionError()) {
+  <p class="form-error">The stuck and needs-refund lists couldn't be loaded: {{ attentionError() }}</p>
+}
+
+<section class="toolbar card">
+  <div class="range">
+    <div class="seg" role="group" aria-label="Date presets">
+      <button type="button" (click)="setRange('today')">Today</button>
+      <button type="button" (click)="setRange('yesterday')">Yesterday</button>
+      <button type="button" (click)="setRange('week')">7 days</button>
+    </div>
+    <label class="field inline"><span>From</span>
+      <input id="from" type="date" [min]="earliest()" [max]="today" [value]="filters().from" (change)="setFrom($any($event.target).value)" />
+    </label>
+    <label class="field inline"><span>To</span>
+      <input id="to" type="date" [min]="earliest()" [max]="today" [value]="filters().to" (change)="setTo($any($event.target).value)" />
+    </label>
+  </div>
+
+  <div class="selects">
+    <label class="field inline"><span>Type</span>
+      <select id="source" [value]="filters().source" (change)="setFilter({ source: $any($event.target).value })">
+        <option value="">All</option>
+        @for (s of sources; track s) { <option [value]="s">{{ sourceLabels[s] }}</option> }
+      </select>
+    </label>
+    <label class="field inline"><span>Status</span>
+      <select id="status" [value]="filters().status" (change)="setFilter({ status: $any($event.target).value, overdue: false })">
+        <option value="">All</option>
+        @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+      </select>
+    </label>
+    <label class="field inline"><span>API user</span>
+      <select id="apiUser" [value]="filters().apiUser" (change)="setFilter({ apiUser: $any($event.target).value })">
+        <option value="">All</option>
+        @if (filters().apiUser && !apiUsers().includes(filters().apiUser)) {
+          <option [value]="filters().apiUser">{{ filters().apiUser }}</option>
+        }
+        @for (u of apiUsers(); track u) { <option [value]="u">{{ u }}</option> }
+      </select>
+    </label>
+  </div>
+
+  <form class="search" (submit)="search($event)" role="search">
+    <input id="q" type="search" placeholder="Reference, guid, account or phone" [value]="searchText()"
+           (input)="searchText.set($any($event.target).value)" aria-label="Search transactions" />
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+
+  <div class="tools">
+    <button type="button" class="btn" (click)="refresh()" [disabled]="loading()">Refresh</button>
+    <button type="button" class="btn" (click)="exportCsv()" [disabled]="exporting() || !result()?.totalElements">{{ exporting() ? 'Exporting…' : 'Export CSV' }}</button>
+  </div>
+  <p class="window-note">
+    Covers the last {{ maxMonths() }} months, from {{ earliest() | date: 'dd MMM yyyy' }}.
+    For older transactions, ask the database team to spool them.
+  </p>
+</section>
+
+@if (hasFilters()) {
+  <div class="active-filters">
+    @if (filters().provider) { <span class="tag">Partner: {{ filters().provider }}</span> }
+    @if (filters().source) { <span class="tag">Type: {{ sourceLabels[filters().source || 'TRANSFER'] }}</span> }
+    @if (filters().status) { <span class="tag">Status: {{ filters().status }}</span> }
+    @if (filters().overdue) { <span class="tag tag-warn">Over {{ overdueMinutes }} min</span> }
+    @if (filters().apiUser) { <span class="tag">API user: {{ filters().apiUser }}</span> }
+    @if (filters().hour !== null) { <span class="tag">Hour: {{ hourLabel(filters().hour!) }}</span> }
+    @if (filters().q) { <span class="tag">“{{ filters().q }}”</span> }
+    <button type="button" class="link" (click)="clearFilters()">Clear filters</button>
+  </div>
+}
+@if (exportError()) { <p class="form-error">Export failed: {{ exportError() }}</p> }
+
+<div class="workspace" [class.with-detail]="selected()">
+  <section class="results card" [class.busy]="loading()">
+    @if (listError()) {
+      <div class="empty">
+        <p class="form-error">{{ listError() }}</p>
+        <button type="button" class="btn" (click)="refresh()">Try again</button>
+      </div>
+    } @else if (result(); as r) {
+      @if (r.totalElements === 0) {
+        <div class="empty">
+          <p><strong>No transactions match.</strong></p>
+          <p class="muted">Try a wider date range{{ hasFilters() ? ' or clear the filters' : '' }}.</p>
+        </div>
+      } @else {
+        <div class="table-scroll">
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>Time</th><th>Type</th><th>Partner</th><th>Channel / API user</th><th>Reference</th><th>Account</th><th>To</th>
+                <th class="num">Amount</th><th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of r.content; track t.source + t.txnRef) {
+                <tr (click)="select(t)" (keydown.enter)="select(t)" tabindex="0" [class.selected]="selected() === t"
+                    [attr.aria-selected]="selected() === t">
+                  <td class="mono">{{ t.reqTime | date: (singleDay() ? 'HH:mm:ss' : 'dd MMM HH:mm') }}</td>
+                  <td>{{ sourceLabels[t.source] }}</td>
+                  <td>{{ t.provider }}</td>
+                  <td>
+                    @if (t.apiUser) { <span class="tag tag-api">API</span> {{ t.apiUser }} }
+                    @else { {{ t.channel || '—' }} }
+                  </td>
+                  <td class="mono">{{ t.txnRef }}</td>
+                  <td class="mono">{{ t.account || '—' }}</td>
+                  <td class="mono">{{ t.counterparty || '—' }}</td>
+                  <td class="num">{{ t.ccy }} {{ t.amount | number: '1.2-2' }}</td>
+                  <td>
+                    <app-status-pill [status]="t.status" />
+                    @if (isOverdue(t)) { <span class="tone-warn small"> {{ pendingMinutes(t) }} min</span> }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <footer class="pager">
+          <span class="muted small">
+            {{ r.page * r.size + 1 | number }}–{{ r.page * r.size + r.content.length | number }} of {{ r.totalElements | number }}
+            @if (lastUpdated()) { · updated {{ lastUpdated() | date: 'HH:mm:ss' }} }
+          </span>
+          <span class="spacer"></span>
+          <button type="button" class="btn" (click)="goToPage(page() - 1)" [disabled]="page() === 0">Previous</button>
+          <span class="small">Page {{ page() + 1 }} of {{ totalPages() | number }}</span>
+          <button type="button" class="btn" (click)="goToPage(page() + 1)" [disabled]="page() + 1 >= totalPages()">Next</button>
+        </footer>
+      }
+    } @else {
+      <div class="empty muted">Loading transactions…</div>
+    }
+  </section>
+
+  @if (selected(); as t) {
+    <app-txn-detail [txn]="t" [detail]="detail()" [loading]="detailLoading()" [error]="detailError()"
+                    [pendingMinutes]="selectedPendingMinutes()" (closed)="closeDetail()" />
+  }
+</div>

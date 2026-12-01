@@ -1,0 +1,76 @@
+@let t = txn();
+<aside class="detail card" aria-label="Transaction detail">
+  <div class="detail-head">
+    <div>
+      <span class="eyebrow">{{ sourceLabels[t.source] }} · {{ t.provider }}</span>
+      <h2 class="mono">{{ t.txnRef }}</h2>
+    </div>
+    <button type="button" class="btn btn-ghost icon" (click)="closed.emit()" aria-label="Close detail">✕</button>
+  </div>
+
+  <div class="detail-status">
+    <app-status-pill [status]="t.status" />
+    @if (t.status === 'PENDING' && pendingMinutes() !== null) {
+      <span class="muted small">for {{ pendingMinutes() }} min</span>
+    }
+    <span class="amount">{{ t.ccy }} {{ t.amount | number: '1.2-2' }}</span>
+  </div>
+
+  @if (isProblem() && (t.errMsg || t.errCode)) {
+    <p class="error-box"><strong>{{ t.errCode }}</strong> {{ t.errMsg }}</p>
+  }
+
+  <dl class="kv">
+    <dt>Type</dt><dd>{{ t.txnType || '—' }}</dd>
+    <dt>Channel</dt><dd>{{ t.channel || (t.apiUser ? 'API' : '—') }}</dd>
+    <dt>API user</dt><dd>{{ t.apiUser || '—' }}</dd>
+    <dt>Account</dt><dd class="mono">{{ t.account || '—' }}</dd>
+    <dt>To</dt><dd class="mono">{{ t.counterparty || '—' }}</dd>
+    <dt>Core ref</dt><dd class="mono">{{ t.coreRef || '—' }}</dd>
+    <dt>Partner ref</dt><dd class="mono">{{ t.partnerRef || '—' }}</dd>
+    <dt>guid</dt><dd class="mono">{{ t.guid || '—' }}</dd>
+    <dt>Requested</dt><dd>{{ t.reqTime | date: 'dd MMM yyyy, HH:mm:ss' }}</dd>
+    <dt>Responded</dt><dd>{{ t.respTime ? (t.respTime | date: 'dd MMM yyyy, HH:mm:ss') : '—' }}</dd>
+    @if (!isProblem() && t.errMsg) {
+      <dt>Message</dt><dd>{{ t.errCode }} {{ t.errMsg }}</dd>
+    }
+    @if (detail()?.narration) {
+      <dt>Narration</dt><dd>{{ detail()?.narration }}</dd>
+    }
+  </dl>
+
+  <section class="steps">
+    <h3>Steps</h3>
+    @if (loading()) {
+      <p class="muted small">Loading…</p>
+    } @else if (error()) {
+      <p class="form-error small">{{ error() }}</p>
+    } @else if (detail()?.events?.length) {
+      <ol class="timeline">
+        @for (e of detail()!.events; track $index; let i = $index) {
+          <li [class]="'stage-' + e.stage.toLowerCase() + ' outcome-' + (e.outcome || 'OK').toLowerCase()">
+            <span class="step-head">
+              <strong>{{ stageLabel(e.stage) }}</strong>
+              @if (e.outcome === 'ERROR') { <span class="outcome outcome-error">error</span> }
+              @if (e.outcome === 'WAITING') { <span class="outcome outcome-waiting">waiting</span> }
+              @if (e.provider) { <span class="muted small">{{ e.provider }}</span> }
+            </span>
+            <span class="muted small mono">{{ e.at | date: 'dd MMM HH:mm:ss.SSS' }}@if (gap(i)) { · {{ gap(i) }}}</span>
+            @if (e.errCode || e.detail) {
+              <span class="small step-detail">@if (e.errCode) {<strong>{{ e.errCode }}</strong>&nbsp;}{{ e.detail }}</span>
+            }
+          </li>
+        }
+      </ol>
+    } @else {
+      <p class="muted small">This service doesn't record individual steps yet. Only the request and response times are available.</p>
+    }
+  </section>
+
+  <div class="actions">
+    <button type="button" class="btn" (click)="copy('ref', t.txnRef)">{{ copied() === 'ref' ? 'Copied' : 'Copy reference' }}</button>
+    @if (t.guid) {
+      <button type="button" class="btn" (click)="copy('guid', t.guid)">{{ copied() === 'guid' ? 'Copied' : 'Copy guid' }}</button>
+    }
+  </div>
+</aside>

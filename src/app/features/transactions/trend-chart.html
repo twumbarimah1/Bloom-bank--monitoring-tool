@@ -1,0 +1,69 @@
+<div class="chart-head">
+  <h2 class="panel-title">
+    Hourly {{ metric() === 'rate' ? 'success rate' : 'volume' }}
+    <span class="muted">· {{ trend().date | date: 'EEE dd MMM' }}{{ trend().provider ? ' · ' + trend().provider : '' }}</span>
+  </h2>
+  <div class="seg" role="group" aria-label="Chart metric">
+    <button type="button" [class.on]="metric() === 'rate'" [attr.aria-pressed]="metric() === 'rate'" (click)="setMetric('rate')">Success rate</button>
+    <button type="button" [class.on]="metric() === 'volume'" [attr.aria-pressed]="metric() === 'volume'" (click)="setMetric('volume')">Volume</button>
+  </div>
+</div>
+
+@if (!hasData()) {
+  <p class="muted small chart-empty">No transactions on this day yet.</p>
+} @else {
+  <div class="chart-scroll">
+    <svg class="chart" [attr.viewBox]="'0 0 ' + width + ' ' + height" role="img" [attr.aria-label]="summary()">
+      @if (selectedX() !== null) {
+        <rect class="c-sel" [attr.x]="selectedX()! - 14" [attr.y]="16" width="28" [attr.height]="plotBottom - 16" />
+      }
+      @for (t of yTicks(); track t.label) {
+        <line class="c-grid" [attr.x1]="left" [attr.x2]="plotRight" [attr.y1]="t.y" [attr.y2]="t.y" />
+        <text class="c-lbl" [attr.x]="left - 8" [attr.y]="t.y + 4" text-anchor="end">{{ t.label }}</text>
+      }
+      @for (l of xLabels; track l.label) {
+        <text class="c-lbl" [attr.x]="l.x" [attr.y]="plotBottom + 22" text-anchor="middle">{{ l.label }}</text>
+      }
+      @if (metric() === 'rate') {
+        <line class="c-thr" [attr.x1]="left" [attr.x2]="plotRight" [attr.y1]="alertY()" [attr.y2]="alertY()" />
+        <text class="c-thr-lbl" [attr.x]="plotRight" [attr.y]="alertY() - 6" text-anchor="end">alert below {{ alertRate }}%</text>
+      }
+      @if (nowX() !== null) {
+        <line class="c-now" [attr.x1]="nowX()" [attr.x2]="nowX()" [attr.y1]="16" [attr.y2]="plotBottom" />
+        <text class="c-lbl" [attr.x]="nowX()! + 6" y="28">now</text>
+      }
+      @if (lastWeekPath()) {
+        <path class="c-last" [attr.d]="lastWeekPath()" />
+      }
+      <path class="c-today" [attr.d]="todayPath()" />
+      @for (p of today(); track p.hour) {
+        <g class="c-point" tabindex="0" role="button" [attr.aria-label]="tooltip(p) + '. Show this hour.'"
+           (click)="pick(p.hour)" (keydown.enter)="pick(p.hour)" (keydown.space)="$event.preventDefault(); pick(p.hour)">
+          <title>{{ tooltip(p) }}</title>
+          <circle class="c-hit" [attr.cx]="p.x" [attr.cy]="p.y" r="14" />
+          <circle [class]="p.low ? 'c-dot c-dot-bad' : 'c-dot'" [attr.cx]="p.x" [attr.cy]="p.y" [attr.r]="p.low ? 5.5 : 4" />
+        </g>
+      }
+      @if (worst(); as w) {
+        <text class="c-ann" [attr.x]="w.x > width - 200 ? w.x - 12 : w.x + 12" [attr.y]="w.y + 18"
+              [attr.text-anchor]="w.x > width - 200 ? 'end' : 'start'">{{ w.hour.toString().padStart(2, '0') }}:00 · {{ format(w.value) }}</text>
+      }
+    </svg>
+  </div>
+}
+
+<div class="chart-legend small">
+  <span><i class="key key-today"></i>{{ trend().currentHour !== null ? 'Today' : (trend().date | date: 'EEE dd MMM') }}</span>
+  @if (trend().compareDate) {
+    <span><i class="key key-last"></i>{{ trend().compareDate | date: 'EEE dd MMM' }}</span>
+  } @else {
+    <span class="muted">No comparison: last week is outside the monitor window.</span>
+  }
+  <span class="spacer"></span>
+  <span class="muted">
+    @if (metric() === 'rate') {
+      Technical rate: failures caused by the customer are left out.
+    }
+    Click a point to show that hour.
+  </span>
+</div>
